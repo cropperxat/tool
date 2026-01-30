@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cropper X</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Cropper.js CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+
+    <!-- Configuración Tailwind -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#03057b', 
+                        secondary: '#10B981', 
+                        langBtn: '#057cff',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        .img-container {
+            max-height: 500px;
+            background-color: #f3f4f6;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            box-shadow: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+        }
+        
+        .cropper-view-box {
+            outline: 2px solid #03057b; 
+            outline-offset: 1px;
+        }
+        
+        .cropper-dashed { display: none; }
+        .cropper-point { background-color: #03057b; }
+
+        #editor-section, #result-section { display: none; }
+
+        .btn-action {
+            transition: all 0.2s ease;
+        }
+        .btn-action:active { transform: scale(0.95); }
+
+        .shape-btn {
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .shape-btn.active {
+            border-color: #03057b;
+            background-color: #EEF2FF;
+            color: #03057b;
+        }
+
+        /* --- CORRECCIÓN DE SLIDERS (FILTROS) PARA MÓVIL --- */
+        /* Eliminamos la dependencia de tracks nativos que fallan en móvil. */
+        /* Usamos el propio input como línea de fondo (track) */
+        
+        input[type=range] {
+            -webkit-appearance: none; /* Quita el estilo por defecto */
+            appearance: none;
+            background: transparent; /* Importante para que se vea el bg de Tailwind */
+            cursor: pointer;
+        }
+
+        /* Estilo del botón (Thumb) para Webkit (Chrome, Safari, iOS) */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #03057b;
+            cursor: pointer;
+            margin-top: -6px; /* Centra el botón respecto a la línea de 4px */
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            border: 2px solid white; /* Añadido borde blanco para mejor contraste */
+        }
+
+        /* Estilo del botón (Thumb) para Firefox */
+        input[type=range]::-moz-range-thumb {
+            height: 16px;
+            width: 16px;
+            border: none;
+            border-radius: 50%;
+            background: #03057b;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            border: 2px solid white;
+        }
+
+        /* Estilo de la línea (Track) para Webkit */
+        /* Forzamos el color de la línea para asegurar visibilidad */
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #e2e8f0;
+            border-radius: 9999px;
+        }
+        
+        /* Estilo de la línea (Track) para Firefox */
+        input[type=range]::-moz-range-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #e2e8f0;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+    <!-- Encabezado -->
+    <nav class="bg-primary shadow-lg sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-24 md:h-28 transition-all duration-300"> 
+                <div class="flex items-center flex-shrink-0">
+                    <!-- Nota para GitHub: El src usa una URL absoluta para funcionar en la vista previa. 
+                         Si subes el archivo 'logo.png' a tu repo, github lo detectará automáticamente. -->
+                    <img src="https://i.imgur.com/meDs20K.png" alt="Logo" class="h-16 md:h-24 object-contain transition-all duration-300">
+                </div>
+                
+                <!-- Botón de Idioma -->
+                <button id="btn-lang" onclick="toggleLanguage()" class="bg-langBtn hover:bg-blue-500 text-white font-semibold py-2 px-6 rounded-lg shadow-md transition-colors duration-200 text-sm md:text-base border border-blue-400/30">
+                    ENGLISH
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Contenido Principal -->
+    <main class="flex-grow container mx-auto px-4 py-8 max-w-4xl">
+        
+        <div class="text-center mb-10 space-y-4">
+            <h2 class="text-3xl md:text-4xl font-extrabold text-slate-900">
+                <span data-translate="title_main">Estudio de</span> <span class="text-primary" data-translate="title_highlight">Recorte</span>
+            </h2>
+            <p class="text-slate-600 max-w-xl mx-auto text-lg" data-translate="subtitle">
+                Edita, aplica filtros y recorta con formas distintas. Para uso exclusivo de usuarios xat.com
+            </p>
+        </div>
+
+        <!-- Tarjeta Principal -->
+        <div class="bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100 p-6 md:p-8">
+            
+            <!-- Zona de carga -->
+            <div id="upload-area" class="border-2 border-dashed border-slate-300 rounded-xl p-10 text-center hover:bg-slate-50 transition cursor-pointer relative group">
+                <input type="file" id="image-input" accept="image/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                <div class="space-y-4 pointer-events-none">
+                    <div class="w-16 h-16 bg-indigo-50 text-primary rounded-full flex items-center justify-center mx-auto group-hover:scale-110 transition duration-300">
+                        <i class="fa-solid fa-image text-2xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-lg font-semibold text-slate-700" data-translate="upload_title">Sube tu imagen</p>
+                        <p class="text-sm text-slate-400">JPG, PNG, WEBP</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Editor -->
+            <div id="editor-section" class="space-y-6">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="font-bold text-lg text-slate-700" data-translate="customize_title">Personalizar</h3>
+                    <button id="btn-change-img" class="text-sm text-slate-500 hover:text-primary font-medium flex items-center gap-1">
+                        <i class="fa-solid fa-arrow-left"></i> 
+                        <span data-translate="btn_change">Cambiar imagen</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                    
+                    <!-- Panel Izquierdo: Controles -->
+                    <div class="md:col-span-4 space-y-6">
+                        
+                        <!-- Formas -->
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3" data-translate="shape_label">Forma</p>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button class="shape-btn active p-2 rounded-lg flex flex-col items-center gap-1" data-shape="circle">
+                                    <i class="fa-regular fa-circle text-lg"></i>
+                                </button>
+                                <button class="shape-btn p-2 rounded-lg flex flex-col items-center gap-1" data-shape="square-rounded">
+                                    <i class="fa-regular fa-square text-lg rounded-sm"></i>
+                                </button>
+                                <button class="shape-btn p-2 rounded-lg flex flex-col items-center gap-1" data-shape="heart">
+                                    <i class="fa-solid fa-heart text-lg"></i>
+                                </button>
+                                <button class="shape-btn p-2 rounded-lg flex flex-col items-center gap-1" data-shape="star">
+                                    <i class="fa-regular fa-star text-lg"></i>
+                                </button>
+                                <button class="shape-btn p-2 rounded-lg flex flex-col items-center gap-1" data-shape="octagon">
+                                    <i class="fa-solid fa-stop text-lg"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Filtros (Sliders Corregidos) -->
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div class="flex justify-between items-center mb-3">
+                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider" data-translate="adjust_label">Ajustes</p>
+                                <button id="btn-reset-filters" class="text-xs text-primary hover:underline" data-translate="reset_label">Reset</button>
+                            </div>
+                            
+                            <div class="space-y-4">
+                                <div>
+                                    <div class="flex justify-between text-xs text-slate-600 mb-1">
+                                        <span data-translate="brightness">Brillo</span>
+                                        <span id="val-brightness">100%</span>
+                                    </div>
+                                    <!-- Class 'h-1' and 'bg-slate-200' are kept as fallback, but CSS overrides ensure visibility -->
+                                    <input type="range" id="input-brightness" min="50" max="150" value="100" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs text-slate-600 mb-1">
+                                        <span data-translate="contrast">Contraste</span>
+                                        <span id="val-contrast">100%</span>
+                                    </div>
+                                    <input type="range" id="input-contrast" min="50" max="150" value="100" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs text-slate-600 mb-1">
+                                        <span data-translate="saturation">Saturación</span>
+                                        <span id="val-saturation">100%</span>
+                                    </div>
+                                    <input type="range" id="input-saturation" min="0" max="200" value="100" class="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Panel Derecho: Cropper -->
+                    <div class="md:col-span-8">
+                        <div class="img-container relative bg-grid-slate-100 h-96 flex items-center justify-center">
+                            <img id="image-to-crop" src="" alt="Imagen" class="max-w-full max-h-full block opacity-0 transition-opacity duration-300">
+                        </div>
+
+                        <!-- Controles Zoom/Rotar -->
+                        <div class="flex gap-2 justify-center mt-4">
+                            <button id="btn-zoom-out" class="p-2 rounded hover:bg-slate-100 text-slate-600"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                            <button id="btn-zoom-in" class="p-2 rounded hover:bg-slate-100 text-slate-600"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                            <div class="w-px h-8 bg-slate-200 mx-2"></div>
+                            <button id="btn-rotate-left" class="p-2 rounded hover:bg-slate-100 text-slate-600"><i class="fa-solid fa-rotate-left"></i></button>
+                            <button id="btn-rotate-right" class="p-2 rounded hover:bg-slate-100 text-slate-600"><i class="fa-solid fa-rotate-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botones Finales -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6 border-t pt-6">
+                    <button id="btn-crop-normal" class="btn-action w-full bg-primary hover:bg-blue-900 text-white font-bold py-3 px-6 rounded-xl shadow-lg shadow-indigo-200 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-crop-simple"></i>
+                        <span data-translate="crop_hq">Recortar (Alta Calidad)</span>
+                    </button>
+                    <button id="btn-crop-80" class="btn-action w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 px-6 rounded-xl shadow-lg flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-compress"></i>
+                        <span data-translate="crop_mini">Recortar Mini (80x80px)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Resultados -->
+            <div id="result-section" class="text-center space-y-6 pt-6 animate-fade-in">
+                <div class="bg-green-50 text-green-700 px-4 py-2 rounded-full text-sm font-medium inline-flex items-center">
+                    <i class="fa-solid fa-check mr-2"></i> 
+                    <span data-translate="ready_msg">Listo para descargar</span>
+                </div>
+                
+                <div class="flex justify-center">
+                    <div class="bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABGdBTUEAALGPC/xhBQAAAAlwSFlzAAAOwgAADsIBFShKgAAAABh0RVh0U29mdHdhcmUAcGFpbnQubmV0IDQuMC44dvyTxwAAACVJREFUOE9jwwIvBgYhFgYEMGJo+D8U0x4wDho4aOCggYMGDAwAE44P8q52240AAAAASUVORK5CYII=')] bg-repeat p-4 rounded-xl border border-slate-200 inline-block shadow-inner">
+                        <img id="result-image" class="block mx-auto max-w-[250px] object-contain drop-shadow-sm" src="" alt="Resultado">
+                    </div>
+                </div>
+
+                <div class="text-sm text-slate-500" id="result-dimensions"></div>
+
+                <div class="flex flex-col sm:flex-row gap-4 justify-center mt-6">
+                    <a id="btn-download" href="#" download="recorte-pro.png" class="btn-action bg-secondary hover:bg-emerald-600 text-white font-bold py-3 px-8 rounded-xl shadow-lg shadow-emerald-200 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-download"></i> 
+                        <span data-translate="btn_download">Descargar</span>
+                    </a>
+                    <button id="btn-new-crop" class="btn-action bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold py-3 px-8 rounded-xl flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-rotate"></i> 
+                        <span data-translate="btn_back">Volver</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-12 py-8">
+        <div class="container mx-auto px-4 text-center">
+            <p class="text-slate-500 text-sm" data-translate="footer_text">Las imagenes se procesan de manera local y segura. ©2026 Eam96</p>
+        </div>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+    <script>
+        // DOM Elements
+        const els = {
+            input: document.getElementById('image-input'),
+            upload: document.getElementById('upload-area'),
+            editor: document.getElementById('editor-section'),
+            result: document.getElementById('result-section'),
+            img: document.getElementById('image-to-crop'),
+            resImg: document.getElementById('result-image'),
+            btnDown: document.getElementById('btn-download'),
+            resDim: document.getElementById('result-dimensions'),
+            shapes: document.querySelectorAll('.shape-btn'),
+            
+            // Filtros
+            fBright: document.getElementById('input-brightness'),
+            fCont: document.getElementById('input-contrast'),
+            fSat: document.getElementById('input-saturation'),
+            vBright: document.getElementById('val-brightness'),
+            vCont: document.getElementById('val-contrast'),
+            vSat: document.getElementById('val-saturation'),
+            btnReset: document.getElementById('btn-reset-filters')
+        };
+
+        // Estado
+        let state = {
+            cropper: null,
+            shape: 'circle',
+            filters: { brightness: 100, contrast: 100, saturation: 100 },
+            lang: 'es' // Idioma actual
+        };
+
+        // --- SISTEMA DE TRADUCCIÓN ---
+        const translations = {
+            es: {
+                title_main: "Estudio de",
+                title_highlight: "Recorte",
+                subtitle: "Edita, aplica filtros y recorta con formas distintas. Para uso exclusivo de usuarios xat.com",
+                upload_title: "Sube tu imagen",
+                customize_title: "Personalizar",
+                btn_change: "Cambiar imagen",
+                shape_label: "Forma",
+                adjust_label: "Ajustes",
+                reset_label: "Reset",
+                brightness: "Brillo",
+                contrast: "Contraste",
+                saturation: "Saturación",
+                crop_hq: "Recortar (Alta Calidad)",
+                crop_mini: "Recortar Mini (80x80px)",
+                ready_msg: "Listo para descargar",
+                btn_download: "Descargar",
+                btn_back: "Volver",
+                footer_text: "Las imagenes se procesan de manera local y segura. ©2026 Eam96"
+            },
+            en: {
+                title_main: "Crop",
+                title_highlight: "Studio",
+                subtitle: "Edit, apply filters, and crop with distinct shapes. Exclusively for xat.com users",
+                upload_title: "Upload your image",
+                customize_title: "Customize",
+                btn_change: "Change image",
+                shape_label: "Shape",
+                adjust_label: "Adjustments",
+                reset_label: "Reset",
+                brightness: "Brightness",
+                contrast: "Contrast",
+                saturation: "Saturation",
+                crop_hq: "Crop (High Quality)",
+                crop_mini: "Crop Mini (80x80px)",
+                ready_msg: "Ready to download",
+                btn_download: "Download",
+                btn_back: "Back",
+                footer_text: "Images are processed locally and securely. ©2026 Eam96"
+            }
+        };
+
+        function toggleLanguage() {
+            const btnLang = document.getElementById('btn-lang');
+            
+            // Alternar idioma
+            state.lang = state.lang === 'es' ? 'en' : 'es';
+            
+            // Cambiar texto del botón
+            btnLang.textContent = state.lang === 'es' ? 'ENGLISH' : 'ESPAÑOL';
+
+            // Actualizar todos los textos traducibles
+            const elements = document.querySelectorAll('[data-translate]');
+            elements.forEach(el => {
+                const key = el.getAttribute('data-translate');
+                if (translations[state.lang][key]) {
+                    el.textContent = translations[state.lang][key];
+                }
+            });
+        }
+
+        // Paths CSS para vista previa (ACTUALIZADOS A SUPER ALTA RESOLUCIÓN)
+        const clipPaths = {
+            'circle': 'circle(50% at 50% 50%)',
+            'square-rounded': 'inset(0% 0% 0% 0% round 20%)',
+            'octagon': 'polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)',
+            'star': 'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)',
+            // Corazón "Ultra Smooth" para vista previa
+            'heart': 'polygon(50% 30%, 45.4% 26.8%, 40.6% 23.8%, 35.6% 21.0%, 30.6% 18.6%, 25.6% 16.6%, 20.8% 15.2%, 16.2% 14.6%, 12.0% 15.0%, 8.2% 16.6%, 5.0% 19.6%, 2.6% 24.0%, 1.0% 29.6%, 0.4% 36.4%, 1.0% 43.8%, 2.8% 51.6%, 5.8% 59.4%, 9.8% 67.0%, 15.0% 74.2%, 21.4% 80.8%, 29.0% 86.6%, 37.8% 91.4%, 50% 95%, 62.2% 91.4%, 71.0% 86.6%, 78.6% 80.8%, 85.0% 74.2%, 90.2% 67.0%, 94.2% 59.4%, 97.2% 51.6%, 99.0% 43.8%, 99.6% 36.4%, 99.0% 29.6%, 97.4% 24.0%, 95.0% 19.6%, 91.8% 16.6%, 88.0% 15.0%, 83.8% 14.6%, 79.2% 15.2%, 74.4% 16.6%, 69.4% 18.6%, 64.4% 21.0%, 59.4% 23.8%, 54.6% 26.8%, 50% 30%)'
+        };
+
+        // --- 1. Inicialización y Eventos Básicos ---
+        
+        els.input.addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    els.img.src = ev.target.result;
+                    els.upload.style.display = 'none';
+                    els.editor.style.display = 'block';
+                    els.result.style.display = 'none';
+                    
+                    // Resetear filtros
+                    resetFilters();
+                    
+                    initCropper();
+                    els.img.style.opacity = '1';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        function initCropper() {
+            if (state.cropper) state.cropper.destroy();
+            
+            state.cropper = new Cropper(els.img, {
+                aspectRatio: 1,
+                viewMode: 1,
+                dragMode: 'move',
+                autoCropArea: 0.8,
+                restore: false,
+                guides: false,
+                center: false,
+                highlight: false,
+                cropBoxMovable: true,
+                cropBoxResizable: true,
+                toggleDragModeOnDblclick: false,
+                ready: () => {
+                    updateShapePreview();
+                    applyFiltersToPreview();
+                }
+            });
+        }
+
+        // --- 2. Gestión de Formas ---
+
+        els.shapes.forEach(btn => {
+            btn.addEventListener('click', () => {
+                els.shapes.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.shape = btn.dataset.shape;
+                updateShapePreview();
+            });
+        });
+
+        function updateShapePreview() {
+            const viewBox = document.querySelector('.cropper-view-box');
+            if (!viewBox) return;
+            
+            // Reset
+            viewBox.style.borderRadius = '0';
+            viewBox.style.clipPath = 'none';
+
+            if (state.shape === 'circle') {
+                viewBox.style.borderRadius = '50%';
+            } else {
+                viewBox.style.clipPath = clipPaths[state.shape] || 'none';
+            }
+        }
+
+        // --- 3. Gestión de Filtros ---
+
+        function updateFilters() {
+            state.filters.brightness = els.fBright.value;
+            state.filters.contrast = els.fCont.value;
+            state.filters.saturation = els.fSat.value;
+
+            els.vBright.innerText = `${state.filters.brightness}%`;
+            els.vCont.innerText = `${state.filters.contrast}%`;
+            els.vSat.innerText = `${state.filters.saturation}%`;
+
+            applyFiltersToPreview();
+        }
+
+        function applyFiltersToPreview() {
+            const filterStr = `brightness(${state.filters.brightness}%) contrast(${state.filters.contrast}%) saturate(${state.filters.saturation}%)`;
+            
+            // Aplicar a la imagen principal y a las imágenes dentro de Cropper
+            els.img.style.filter = filterStr;
+            
+            // Truco: Aplicar filtro a las imágenes generadas por Cropper.js
+            const cropperImages = document.querySelectorAll('.cropper-container img');
+            cropperImages.forEach(img => img.style.filter = filterStr);
+        }
+
+        function resetFilters() {
+            els.fBright.value = 100;
+            els.fCont.value = 100;
+            els.fSat.value = 100;
+            updateFilters();
+        }
+
+        els.fBright.addEventListener('input', updateFilters);
+        els.fCont.addEventListener('input', updateFilters);
+        els.fSat.addEventListener('input', updateFilters);
+        els.btnReset.addEventListener('click', resetFilters);
+
+
+        // --- 4. Motor de Dibujo (Canvas) ---
+
+        function drawShape(ctx, w, h, shape) {
+            ctx.beginPath();
+            const cx = w / 2;
+            const cy = h / 2;
+            const r = Math.min(w, h) / 2;
+
+            switch (shape) {
+                case 'circle':
+                    ctx.arc(cx, cy, r, 0, 2 * Math.PI, true);
+                    break;
+                case 'square-rounded':
+                    const rad = w * 0.2;
+                    ctx.roundRect(0, 0, w, h, rad);
+                    break;
+                case 'octagon':
+                    const cut = w * 0.29; 
+                    ctx.moveTo(cut, 0); ctx.lineTo(w-cut, 0); ctx.lineTo(w, cut);
+                    ctx.lineTo(w, h-cut); ctx.lineTo(w-cut, h); ctx.lineTo(cut, h);
+                    ctx.lineTo(0, h-cut); ctx.lineTo(0, cut);
+                    ctx.closePath();
+                    break;
+                case 'star':
+                    const spikes = 5;
+                    const outer = r;
+                    const inner = r / 2;
+                    let rot = Math.PI / 2 * 3;
+                    let x = cx; let y = cy;
+                    const step = Math.PI / spikes;
+                    ctx.moveTo(cx, cy - outer);
+                    for(let i=0; i<spikes; i++){
+                        x = cx + Math.cos(rot) * outer; y = cy + Math.sin(rot) * outer;
+                        ctx.lineTo(x, y); rot += step;
+                        x = cx + Math.cos(rot) * inner; y = cy + Math.sin(rot) * inner;
+                        ctx.lineTo(x, y); rot += step;
+                    }
+                    ctx.lineTo(cx, cy - outer);
+                    ctx.closePath();
+                    break;
+                case 'heart':
+                    // Algoritmo CORAZÓN "FAT"
+                    
+                    // Empezamos en la muesca superior
+                    ctx.moveTo(w * 0.5, h * 0.30);
+                    
+                    // Lado Izquierdo (Curva amplia)
+                    // CP1: Arriba-Izq | CP2: Abajo-Lateral (Bajado a 0.60 para ensanchar base) | Fin: Punta
+                    ctx.bezierCurveTo(
+                        w * 0.1, h * 0.0,    // Hombro amplio
+                        w * 0.0, h * 0.60,   // "Panza" baja para dar anchura
+                        w * 0.5, h * 0.95    // Punta
+                    );
+                    
+                    // Lado Derecho (Espejo)
+                    ctx.bezierCurveTo(
+                        w * 1.0, h * 0.60,   // "Panza" baja
+                        w * 0.9, h * 0.0,    // Hombro amplio
+                        w * 0.5, h * 0.30    // Vuelta al centro
+                    );
+                    break;
+            }
+            ctx.fill();
+        }
+
+        // Función de redimensionado de alta calidad (Step-Down)
+        function resizeCanvasHighQuality(canvas, targetW, targetH) {
+            if (canvas.width <= targetW * 2) {
+                const temp = document.createElement('canvas');
+                temp.width = targetW;
+                temp.height = targetH;
+                const tCtx = temp.getContext('2d');
+                tCtx.imageSmoothingEnabled = true;
+                tCtx.imageSmoothingQuality = 'high';
+                tCtx.drawImage(canvas, 0, 0, targetW, targetH);
+                return temp;
+            }
+
+            const halfCanvas = document.createElement('canvas');
+            halfCanvas.width = canvas.width / 2;
+            halfCanvas.height = canvas.height / 2;
+            const hCtx = halfCanvas.getContext('2d');
+            hCtx.imageSmoothingEnabled = true;
+            hCtx.imageSmoothingQuality = 'high';
+            hCtx.drawImage(canvas, 0, 0, halfCanvas.width, halfCanvas.height);
+            
+            return resizeCanvasHighQuality(halfCanvas, targetW, targetH);
+        }
+
+        function processImage(width = null, height = null) {
+            if (!state.cropper) return;
+
+            // 1. Obtener recorte original (Alta resolución)
+            const rawCanvas = state.cropper.getCroppedCanvas({
+                imageSmoothingEnabled: true,
+                imageSmoothingQuality: 'high'
+            });
+
+            // 2. Aplicar Filtros al canvas
+            const filteredCanvas = document.createElement('canvas');
+            filteredCanvas.width = rawCanvas.width;
+            filteredCanvas.height = rawCanvas.height;
+            const fCtx = filteredCanvas.getContext('2d');
+            
+            // Activar filtros nativos del contexto
+            fCtx.filter = `brightness(${state.filters.brightness}%) contrast(${state.filters.contrast}%) saturate(${state.filters.saturation}%)`;
+            fCtx.drawImage(rawCanvas, 0, 0);
+            fCtx.filter = 'none'; // Reset
+
+            // 3. Aplicar Máscara de Forma
+            const shapedCanvas = document.createElement('canvas');
+            shapedCanvas.width = filteredCanvas.width;
+            shapedCanvas.height = filteredCanvas.height;
+            const sCtx = shapedCanvas.getContext('2d');
+            sCtx.imageSmoothingEnabled = true;
+            sCtx.imageSmoothingQuality = 'high';
+
+            // Dibujar imagen filtrada
+            sCtx.drawImage(filteredCanvas, 0, 0);
+            // Composición para recortar
+            sCtx.globalCompositeOperation = 'destination-in';
+            drawShape(sCtx, shapedCanvas.width, shapedCanvas.height, state.shape);
+
+            // 4. Redimensionar si es necesario (80x80)
+            let finalCanvas = shapedCanvas;
+            if (width && height) {
+                finalCanvas = resizeCanvasHighQuality(shapedCanvas, width, height);
+            }
+
+            // Mostrar
+            const url = finalCanvas.toDataURL('image/png');
+            els.resImg.src = url;
+            els.btnDown.href = url;
+            els.resDim.innerText = `${finalCanvas.width}x${finalCanvas.height}px PNG`;
+            
+            els.editor.style.display = 'none';
+            els.result.style.display = 'block';
+        }
+
+        // --- Listeners de Botones ---
+        document.getElementById('btn-crop-normal').addEventListener('click', () => processImage());
+        document.getElementById('btn-crop-80').addEventListener('click', () => processImage(80, 80));
+        
+        document.getElementById('btn-rotate-left').addEventListener('click', () => state.cropper.rotate(-90));
+        document.getElementById('btn-rotate-right').addEventListener('click', () => state.cropper.rotate(90));
+        document.getElementById('btn-zoom-in').addEventListener('click', () => state.cropper.zoom(0.1));
+        document.getElementById('btn-zoom-out').addEventListener('click', () => state.cropper.zoom(-0.1));
+
+        document.getElementById('btn-change-img').addEventListener('click', () => {
+            els.editor.style.display = 'none';
+            els.upload.style.display = 'block';
+            els.input.value = '';
+            if(state.cropper) state.cropper.destroy();
+        });
+
+        document.getElementById('btn-new-crop').addEventListener('click', () => {
+            els.result.style.display = 'none';
+            els.upload.style.display = 'block';
+            els.input.value = '';
+            if(state.cropper) state.cropper.destroy();
+        });
+
+        // --- PROTECCIÓN ANTI-ROBO (Click derecho y F12) ---
+        document.addEventListener('contextmenu', event => event.preventDefault());
+        
+        document.onkeydown = function(e) {
+            if(e.keyCode == 123) { return false; } // F12
+            if(e.ctrlKey && e.shiftKey && e.keyCode == 'I'.charCodeAt(0)) { return false; } // Ctrl+Shift+I
+            if(e.ctrlKey && e.shiftKey && e.keyCode == 'J'.charCodeAt(0)) { return false; } // Ctrl+Shift+J
+            if(e.ctrlKey && e.keyCode == 'U'.charCodeAt(0)) { return false; } // Ctrl+U
+        }
+
+    </script>
+</body>
+</html>
